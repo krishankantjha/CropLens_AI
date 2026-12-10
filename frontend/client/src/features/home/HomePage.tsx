@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Info, Leaf, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
-import { getForecast, getProcurement, getResources, getRisk } from "@/api/client";
+import { getForecast, getProcurement, getResidualDrift, getResources, getRisk } from "@/api/client";
 import { StatePanel } from "@/components/feedback/StatePanel";
 import { AlertsPanel } from "@/features/home/AlertsPanel";
 import { DecisionHeroCard } from "@/features/home/DecisionHeroCard";
@@ -9,6 +9,7 @@ import { LoadingSkeleton } from "@/features/home/LoadingSkeleton";
 import { MandiWorkspace } from "@/features/home/MandiWorkspace";
 import { MarketSelectorForm } from "@/features/home/MarketSelectorForm";
 import { PriceChartCard } from "@/features/home/PriceChartCard";
+import { ResidualDriftCard } from "@/features/home/ResidualDriftCard";
 import { RiskWorkspace } from "@/features/home/RiskWorkspace";
 import { StickyMarketCta } from "@/features/home/StickyMarketCta";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -18,7 +19,7 @@ import { buildFarmerAdvisorySpeech, farmerDecisionText, farmerGainMessage } from
 import { getRecentCommodityIds, getRecentMarketIds, rememberMarketSelection } from "@/lib/marketRecents";
 import { hasMarketCheckedBefore, isHomeGuideSeen, markHomeGuideSeen, markMarketCheckedBefore } from "@/lib/homeExperience";
 import { ONBOARDING_COMPLETE_EVENT, type OnboardingCompleteDetail } from "@/lib/onboarding";
-import type { ApiError, ForecastPoint, ForecastResponse, ProcurementResponse, ResourceEntry, ResourceOption, ResourcesResponse, RiskResponse } from "@/types/api";
+import type { ApiError, ForecastPoint, ForecastResponse, ProcurementResponse, ResidualDriftResponse, ResourceEntry, ResourceOption, ResourcesResponse, RiskResponse } from "@/types/api";
 import { asApiError, isUnavailable, isValidSelection, toFarmerMessage, type Selection, type SellParams } from "./serviceState";
 
 const SELL_QUINTALS_KEY = "croplens_sale_quintals";
@@ -57,6 +58,7 @@ export default function HomePage() {
   const [horizon, setHorizon] = useState(7);
   const [forecastState, setForecastState] = useState<ServiceState<ForecastResponse>>(emptyState);
   const [riskState, setRiskState] = useState<ServiceState<RiskResponse>>(emptyState);
+  const [driftState, setDriftState] = useState<ServiceState<ResidualDriftResponse>>(emptyState);
   const [procurementState, setProcurementState] = useState<ServiceState<ProcurementResponse>>(emptyState);
   const [hasRequested, setHasRequested] = useState(false);
   const [contextExpanded, setContextExpanded] = useState(false);
@@ -71,6 +73,7 @@ export default function HomePage() {
   const pendingOnboardingCheck = useRef(false);
   const forecastRequestId = useRef(0);
   const riskRequestId = useRef(0);
+  const driftRequestId = useRef(0);
   const procurementRequestId = useRef(0);
 
   const loadResources = async () => {
@@ -180,6 +183,16 @@ export default function HomePage() {
     }
   };
 
+  const runDrift = async (current: Selection, id: number) => {
+    setDriftState({ data: null, error: null, loading: true, requestedFor: current });
+    try {
+      const data = await getResidualDrift(current, { notifyUnauthorized: false });
+      if (driftRequestId.current === id) setDriftState({ data, error: null, loading: false, requestedFor: current });
+    } catch (error) {
+      if (driftRequestId.current === id) setDriftState({ data: null, error: asApiError(error), loading: false, requestedFor: current });
+    }
+  };
+
   const runProcurement = async (current: Selection, id: number) => {
     setProcurementState({ data: null, error: null, loading: true, requestedFor: current });
     try {
@@ -207,9 +220,11 @@ export default function HomePage() {
     void runForecast(current, forecastId);
     if (isAuthenticated) {
       void runRisk(current, ++riskRequestId.current);
+      void runDrift(current, ++driftRequestId.current);
       void runProcurement(current, ++procurementRequestId.current);
     } else {
       setRiskState(emptyState());
+      setDriftState(emptyState());
       setProcurementState(emptyState());
     }
   };
@@ -249,6 +264,12 @@ export default function HomePage() {
       void runRisk(selection(), id);
     }
   };
+  const retryDrift = () => {
+    if (validSelection && isAuthenticated) {
+      const id = ++driftRequestId.current;
+      void runDrift(selection(), id);
+    }
+  };
   const retryProcurement = () => {
     if (validSelection && isAuthenticated) {
       const id = ++procurementRequestId.current;
@@ -260,11 +281,13 @@ export default function HomePage() {
   const resetMarketCheck = () => {
     forecastRequestId.current += 1;
     riskRequestId.current += 1;
+    driftRequestId.current += 1;
     procurementRequestId.current += 1;
     setHasRequested(false);
     setContextExpanded(false);
     setForecastState(emptyState());
     setRiskState(emptyState());
+    setDriftState(emptyState());
     setProcurementState(emptyState());
     setVoiceError("");
     if (window.location.hash !== "#home") window.location.hash = "#home";
@@ -272,6 +295,7 @@ export default function HomePage() {
   };
 
   const forecast = forecastState.data;
+  const heldBack = driftState.data?.gate?.status === "abstain";
   const risk = riskState.data;
   const procurement = procurementState.data;
   const displayedSelection = forecastState.requestedFor ?? riskState.requestedFor ?? procurementState.requestedFor;
@@ -359,7 +383,7 @@ export default function HomePage() {
 
   const resourceUnavailable = isUnavailable(resourceError);
 
-  const serviceErrorPanel = (service: "forecast" | "risk" | "procurement", state: ServiceState<unknown>, retry: () => void) => {
+  const serviceErrorPanel = (service: "forecast" | "risk" | "procurement" | "drift", state: ServiceState<unknown>, retry: () => void) => {
     if (!state.error) return null;
     const unavailable = isUnavailable(state.error);
     return (
@@ -462,7 +486,7 @@ export default function HomePage() {
         ) : null}
         {hasRequested && forecastState.error ? serviceErrorPanel("forecast", forecastState, retryForecast) : null}
         {hasRequested && forecastState.loading ? <LoadingSkeleton variant="decision" label={t("checkForecast")} /> : null}
-        {hasRequested && (forecast || risk || procurement || riskState.loading || procurementState.loading || riskState.error || procurementState.error || !isAuthenticated) ? (
+        {hasRequested && (forecast || risk || driftState.data || procurement || riskState.loading || driftState.loading || procurementState.loading || riskState.error || driftState.error || procurementState.error || !isAuthenticated) ? (
           <>
             {forecast ? (
               <div className="result-intro">
@@ -481,7 +505,15 @@ export default function HomePage() {
               </div>
             ) : null}
             <div className="result-grid" aria-live="polite">
-              {forecast ? (
+              {forecast && heldBack ? (
+                <article className="support-card support-card--drift residual-drift--hold" id="price-guess-held">
+                  <div>
+                    <span className="card-kicker">{t("residualGateHeading")}</span>
+                    <h3>{driftState.data?.adaptation?.price_guess_updated ? t("residualGateHoldUpdated") : t("residualGateHold")}</h3>
+                  </div>
+                </article>
+              ) : null}
+              {forecast && !heldBack ? (
                 <DecisionHeroCard
                   forecast={forecast}
                   tone={tone}
@@ -500,7 +532,7 @@ export default function HomePage() {
                   onSellParamsChange={handleSellParamsChange}
                 />
               ) : null}
-              {forecast ? (
+              {forecast && !heldBack ? (
                 <PriceChartCard
                   forecast={forecast}
                   points={points}
@@ -526,6 +558,13 @@ export default function HomePage() {
                 loading={isAuthenticated && riskState.loading}
                 errorPanel={isAuthenticated && riskState.error ? serviceErrorPanel("risk", riskState, retryRisk) : null}
                 risk={risk}
+              />
+
+              <ResidualDriftCard
+                isAuthenticated={isAuthenticated}
+                loading={isAuthenticated && driftState.loading}
+                errorPanel={isAuthenticated && driftState.error ? serviceErrorPanel("drift", driftState, retryDrift) : null}
+                report={driftState.data}
               />
             </div>
           </>

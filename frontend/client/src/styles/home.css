@@ -330,6 +330,16 @@ select:disabled { cursor: not-allowed; opacity: 0.6; }
 .forecast-card { border-top: 4px solid var(--green); }
 .support-card { display: flex; gap: 16px; align-items: flex-start; border-top: 4px solid var(--green); }
 .support-card--risk { border-top-color: var(--amber); }
+.support-card--drift { border-top-color: var(--soil); }
+.residual-drift--shift h3,
+.residual-drift--hold h3 { color: var(--amber); }
+.residual-drift--careful { border-top-color: var(--amber); }
+.drift-actions { margin-top: 12px; display: grid; gap: 4px; }
+.drift-actions h4 { margin: 10px 0 0; font-size: 14px; color: var(--ink); }
+.drift-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.drift-list li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--ink-soft); }
+.drift-list strong { color: var(--ink); font-weight: 700; }
+.drift-meta { margin: 8px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 1.45; }
 .card-kicker { color: var(--ink-muted); font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
 .decision-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .decision-heading__lead { display: grid; gap: 10px; }

@@ -1,6 +1,6 @@
 import type { ApiError } from "@/types/api";
 
-export type ServiceName = "forecast" | "risk" | "procurement";
+export type ServiceName = "forecast" | "risk" | "procurement" | "drift";
 
 export type SellParams = {
   sale_quintals: number;

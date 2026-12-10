@@ -203,6 +203,62 @@ class SupplyShockResponse(BaseModel):
     anomalies: List[SupplyShockItem] = Field(...)
 
 
+class ResidualDetectorStatus(BaseModel):
+    detector: str = Field(..., json_schema_extra={"example": "page_hinkley"})
+    status: str = Field(..., description="monitoring, alarm, reestimating_reference, not_yet_monitored, or insufficient_history", json_schema_extra={"example": "monitoring"})
+    alarm_active: bool = Field(..., json_schema_extra={"example": False})
+    last_alarm_date: Optional[str] = Field(None, json_schema_extra={"example": "2025-03-12"})
+    alarm_count: int = Field(..., json_schema_extra={"example": 1})
+    active_reference_mean: Optional[float] = Field(None, description="Active absolute-error reference in Rs/qtl", json_schema_extra={"example": 42.5})
+    active_reference_std: Optional[float] = Field(None, description="Active absolute-error standard deviation in Rs/qtl", json_schema_extra={"example": 18.2})
+    latest_abs_error: Optional[float] = Field(None, description="Latest absolute residual in Rs/qtl", json_schema_extra={"example": 37.1})
+    monitored_observations: int = Field(..., json_schema_extra={"example": 190})
+
+
+class ResidualDriftParameters(BaseModel):
+    page_hinkley_delta: float
+    page_hinkley_lambda: float
+    adwin_delta: float
+    rolling_threshold_c: float
+    reestimation_observations: float
+    tuned_on_2024: bool = False
+    tuned_on_2025: bool = False
+
+
+class ResidualAdaptationStatus(BaseModel):
+    window_days: int = Field(..., json_schema_extra={"example": 365})
+    cooldown_days: int = Field(..., json_schema_extra={"example": 30})
+    refit_count: int = Field(..., json_schema_extra={"example": 1})
+    last_refit_date: Optional[str] = Field(None, json_schema_extra={"example": "2025-03-12"})
+    price_guess_updated: bool = Field(..., json_schema_extra={"example": True})
+
+
+class ResidualGateStatus(BaseModel):
+    status: str = Field(..., description="normal, caution, abstain, or unavailable", json_schema_extra={"example": "caution"})
+    error_ratio: Optional[float] = Field(None, json_schema_extra={"example": 1.4})
+    recent_alarm_count: int = Field(..., json_schema_extra={"example": 1})
+    caution_ratio: float = Field(..., json_schema_extra={"example": 1.25})
+    withhold_ratio: float = Field(..., json_schema_extra={"example": 1.5})
+
+
+class ResidualDriftResponse(BaseModel):
+    commodity: str = Field(..., json_schema_extra={"example": "Potato"})
+    market: str = Field(..., json_schema_extra={"example": "Agra"})
+    model: str = Field(..., json_schema_extra={"example": "Fixed Ridge (2019-2023, alpha=1.0)"})
+    monitored_stream: str = Field(..., json_schema_extra={"example": "absolute residual of next-day modal price"})
+    calibration_start: str = Field(..., json_schema_extra={"example": "2024-01-01"})
+    calibration_end: str = Field(..., json_schema_extra={"example": "2024-06-28"})
+    calibration_observations: int = Field(..., json_schema_extra={"example": 180})
+    calibration_mean_abs_error: Optional[float] = Field(None, json_schema_extra={"example": 41.2})
+    calibration_std_abs_error: Optional[float] = Field(None, json_schema_extra={"example": 16.4})
+    parameters_note: str
+    disclaimer: str
+    parameters: ResidualDriftParameters
+    detectors: List[ResidualDetectorStatus]
+    adaptation: ResidualAdaptationStatus
+    gate: ResidualGateStatus
+
+
 # --- Spatial Arbitrage Schemas ---
 
 class ArbitrageOpportunityItem(BaseModel):

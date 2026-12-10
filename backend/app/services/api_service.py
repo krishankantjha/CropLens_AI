@@ -13,11 +13,14 @@ from backend.app.schemas import (
     MultiDayForecastRequest, MultiDayForecastResponse, DailyForecastPoint,
     NetProfitSellAdvisory,
     SupplyShockResponse, SupplyShockItem,
+    ResidualDriftResponse,
     ArbitrageResponse, ArbitrageOpportunityItem,
     AnalyticsTrendResponse, TrendPoint
 )
 from backend.app.services.perishability_optimizer import optimize_net_profit_sell_day
 from backend.app.services.data_resolver import DataResolver
+from backend.app.services.ridge_residual_monitor import monitor_market
+from backend.app.core.constants import VALID_COMMODITIES, VALID_MARKETS
 
 
 def predict_price_service(
@@ -346,6 +349,35 @@ def detect_supply_shocks_service(
         total_anomalies_detected=total_anomalies,
         anomalies=anomalies
     )
+
+
+def _canonical_name(value: str, options: List[str], label: str) -> str:
+    for option in options:
+        if value.strip().lower() == option.lower():
+            return option
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail=f"Invalid {label} '{value}'. Must be one of: {', '.join(options)}",
+    )
+
+
+def residual_drift_service(commodity: str, market: str, dataset: pd.DataFrame) -> ResidualDriftResponse:
+    """Report the price-gap checks, and whether this crop's price guess was updated or held back."""
+    commodity_name = _canonical_name(commodity, VALID_COMMODITIES, "commodity")
+    market_name = _canonical_name(market, VALID_MARKETS, "market")
+    try:
+        report = monitor_market(dataset, commodity_name, market_name)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    if report is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No labeled residual history for {commodity_name} in {market_name}.",
+        )
+    return ResidualDriftResponse(**report)
 
 
 def calculate_arbitrage_service(

@@ -1,0 +1,327 @@
+{
+  "protocol": "RQ1 residual change detection on the fixed 2019-2023 Ridge model",
+  "excluded": [
+    "RQ2 drift-triggered retraining",
+    "RQ3 reliability gate"
+  ],
+  "data_file": "data/processed/features_master.parquet",
+  "data_note": "The frozen parquet was not in the workspace. This run rebuilt raw files with generate_10x10_data.py at seed 42 and then the canonical feature pipeline. Published Ridge MAE Rs 56.58/qtl remains the frozen-snapshot reference and is not replaced by this rebuild.",
+  "feature_rows": 135471,
+  "labeled_rows": 135404,
+  "train_rows": 96766,
+  "scored_rows_after_2023": 38638,
+  "validation_rows_2024": 19398,
+  "calibration_abs_error_mean_rs_qtl": 63.77,
+  "calibration_observations": 9540,
+  "fixed_ridge_2025": {
+    "rows": 19240,
+    "mae_rs_qtl": 68.14,
+    "rmse_rs_qtl": 137.0,
+    "mape_pct": 1.32
+  },
+  "published_ridge_2025_reference": {
+    "mae_rs_qtl": 56.58,
+    "rmse_rs_qtl": 113.6,
+    "mape_pct": 1.11
+  },
+  "monitored_series": 53,
+  "skipped_series": 0,
+  "parameters": {
+    "page_hinkley_delta": 0.5,
+    "page_hinkley_lambda": 50.0,
+    "adwin_delta": 0.05,
+    "rolling_threshold_c": 3.0,
+    "tuned_on_2024": false,
+    "tuned_on_2025": false
+  },
+  "detectors_2025": [
+    {
+      "detector": "page_hinkley",
+      "series": 53,
+      "series_with_alarm": 0,
+      "alarms_2025": 0,
+      "alarms_per_series_year": 0.0,
+      "recall": null,
+      "median_delay_days": null,
+      "precision": null,
+      "reason_unscored": "No documented error-scale change labels are available. The 2020-2023 disruption windows end before residual monitoring."
+    },
+    {
+      "detector": "adwin",
+      "series": 53,
+      "series_with_alarm": 1,
+      "alarms_2025": 1,
+      "alarms_per_series_year": 0.019,
+      "recall": null,
+      "median_delay_days": null,
+      "precision": null,
+      "reason_unscored": "No documented error-scale change labels are available. The 2020-2023 disruption windows end before residual monitoring."
+    },
+    {
+      "detector": "rolling_threshold",
+      "series": 53,
+      "series_with_alarm": 27,
+      "alarms_2025": 38,
+      "alarms_per_series_year": 0.717,
+      "recall": null,
+      "median_delay_days": null,
+      "precision": null,
+      "reason_unscored": "No documented error-scale change labels are available. The 2020-2023 disruption windows end before residual monitoring."
+    }
+  ],
+  "alarmed_series_2025": [
+    {
+      "commodity": "Gram(Chana)",
+      "market": "Agra",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-12-16",
+      "monitored_2025_days": 364,
+      "status_at_end": "reestimating_reference"
+    },
+    {
+      "commodity": "Mustard",
+      "market": "Agra",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-12-15",
+      "monitored_2025_days": 364,
+      "status_at_end": "reestimating_reference"
+    },
+    {
+      "commodity": "Onion",
+      "market": "Agra",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-08-18",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Paddy(Dhan)",
+      "market": "Agra",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-08-05",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Soyabean",
+      "market": "Agra",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-06-06",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Tomato",
+      "market": "Agra",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-08-20",
+      "monitored_2025_days": 350,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Wheat",
+      "market": "Agra",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 3,
+      "first_alarm_2025": "2025-05-07",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Chilli Red",
+      "market": "Azadpur",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-01-05",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Onion",
+      "market": "Azadpur",
+      "detector": "adwin",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-10-18",
+      "monitored_2025_days": 357,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Tomato",
+      "market": "Azadpur",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-06-27",
+      "monitored_2025_days": 341,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Potato",
+      "market": "Farrukhabad",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-06-11",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Wheat",
+      "market": "Farrukhabad",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-03-05",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Paddy(Dhan)",
+      "market": "Guntur",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 2,
+      "first_alarm_2025": "2025-01-29",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Chilli Red",
+      "market": "Indore",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 2,
+      "first_alarm_2025": "2025-07-04",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Maize",
+      "market": "Indore",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-11-23",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Mustard",
+      "market": "Indore",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-01-11",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Mustard",
+      "market": "Karnal",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-10-24",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Potato",
+      "market": "Karnal",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 2,
+      "first_alarm_2025": "2025-01-23",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Maize",
+      "market": "Khanna",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 2,
+      "first_alarm_2025": "2025-10-02",
+      "monitored_2025_days": 364,
+      "status_at_end": "reestimating_reference"
+    },
+    {
+      "commodity": "Onion",
+      "market": "Kolkata",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-07-19",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Paddy(Dhan)",
+      "market": "Kolkata",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 2,
+      "first_alarm_2025": "2025-01-06",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Tomato",
+      "market": "Kolkata",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-03-09",
+      "monitored_2025_days": 356,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Gram(Chana)",
+      "market": "Lasalgaon",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 2,
+      "first_alarm_2025": "2025-01-22",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Maize",
+      "market": "Lasalgaon",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-06-17",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Tomato",
+      "market": "Lasalgaon",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-06-03",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Potato",
+      "market": "Mathura",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 4,
+      "first_alarm_2025": "2025-02-28",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Soyabean",
+      "market": "Mathura",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-05-05",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    },
+    {
+      "commodity": "Wheat",
+      "market": "Mathura",
+      "detector": "rolling_threshold",
+      "alarm_count_2025": 1,
+      "first_alarm_2025": "2025-01-22",
+      "monitored_2025_days": 364,
+      "status_at_end": "monitoring"
+    }
+  ],
+  "precision_recall": null
+}

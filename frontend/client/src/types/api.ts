@@ -108,6 +108,51 @@ export type RiskResponse = {
   message?: string;
 };
 
+export type ResidualDetectorStatus = {
+  detector: "page_hinkley" | "adwin" | "rolling_threshold" | string;
+  status: "monitoring" | "alarm" | "reestimating_reference" | "not_yet_monitored" | "insufficient_history" | string;
+  alarm_active: boolean;
+  last_alarm_date?: string | null;
+  alarm_count: number;
+  active_reference_mean?: number | null;
+  active_reference_std?: number | null;
+  latest_abs_error?: number | null;
+  monitored_observations: number;
+};
+
+export type ResidualAdaptationStatus = {
+  window_days: number;
+  cooldown_days: number;
+  refit_count: number;
+  last_refit_date?: string | null;
+  price_guess_updated: boolean;
+};
+
+export type ResidualGateStatus = {
+  status: "normal" | "caution" | "abstain" | "unavailable" | string;
+  error_ratio?: number | null;
+  recent_alarm_count: number;
+  caution_ratio: number;
+  withhold_ratio: number;
+};
+
+export type ResidualDriftResponse = {
+  commodity: string;
+  market: string;
+  model: string;
+  monitored_stream: string;
+  calibration_start: string;
+  calibration_end: string;
+  calibration_observations: number;
+  calibration_mean_abs_error?: number | null;
+  calibration_std_abs_error?: number | null;
+  parameters_note: string;
+  disclaimer: string;
+  detectors: ResidualDetectorStatus[];
+  adaptation: ResidualAdaptationStatus;
+  gate: ResidualGateStatus;
+};
+
 export type ProcurementOpportunity = {
   commodity?: string;
   source_market?: string;

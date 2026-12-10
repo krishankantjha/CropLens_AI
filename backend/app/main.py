@@ -48,6 +48,34 @@ except ModuleNotFoundError:
     from app.core.model_registry import ModelRegistry
 
 
+def load_serving_dataset() -> tuple[pd.DataFrame, str]:
+    """Load the processed panel used by residual-change detection."""
+    from backend.app.services.canonical_features import MODEL_FEATURE_COLUMNS
+
+    root = get_base_dir()
+    possible_dataset_paths = [
+        os.path.join(root, "data", "processed", "features_master.parquet"),
+        os.path.abspath(os.path.join(os.getcwd(), "data", "processed", "features_master.parquet")),
+    ]
+    dataset_path = next((path for path in possible_dataset_paths if os.path.exists(path)), None)
+    if dataset_path is None:
+        raise RuntimeError("Master dataset parquet file not found at data/processed/features_master.parquet")
+    try:
+        frame = pd.read_parquet(dataset_path)
+    except Exception as exc:
+        raise RuntimeError(f"Failed to load master dataset parquet: {exc}") from exc
+    if frame.empty:
+        raise RuntimeError(f"Master dataset is empty: {dataset_path}")
+    required_columns = {"date", "market", "commodity", "modal_price", *MODEL_FEATURE_COLUMNS}
+    missing_columns = sorted(required_columns.difference(frame.columns))
+    if missing_columns:
+        raise RuntimeError("Master dataset is missing serving columns: " + ", ".join(missing_columns))
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    if frame["date"].isna().any():
+        raise RuntimeError("Master dataset contains invalid dates.")
+    return frame, dataset_path
+
+
 def load_model_artifacts() -> Dict[str, Any]:
     """
     Finds and loads all Phase 3 ML model binaries, metadata JSON, and master parquet dataset.
@@ -220,9 +248,11 @@ async def lifespan(app: FastAPI):
         print("[Startup] Uvicorn is now serving — open http://127.0.0.1:8000/health (terminal stays busy; that is normal).")
     except Exception as e:
         # DEGRADED MODE: Log the error but allow the server to start so /docs and /health are accessible.
+        # Residual-change detection uses the serving dataset and does not need the forecast bundle.
         app.state.models = {}
         app.state.metadata = {"feature_cols": []}
         app.state.dataset = pd.DataFrame()
+        app.state.dataset_path = None
         app.state.model_version = "unavailable"
         app.state.models_loaded = False
         app.state.dataset_loaded = False
@@ -232,6 +262,14 @@ async def lifespan(app: FastAPI):
         app.state.startup_timestamp = datetime.now(timezone.utc).isoformat()
         app.state.startup_duration_ms = round((time.time() - start_time) * 1000, 2)
         print(f"WARNING: CropLens AI started in DEGRADED MODE. Resource initialization failed: {str(e)}")
+        try:
+            dataset, dataset_path = load_serving_dataset()
+            app.state.dataset = dataset
+            app.state.dataset_path = dataset_path
+            app.state.dataset_loaded = True
+            print(f"[Startup] Serving dataset loaded without the model bundle ({len(dataset):,} rows).")
+        except Exception as dataset_error:
+            print(f"WARNING: Serving dataset was not loaded: {dataset_error}")
 
     yield
 

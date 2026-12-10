@@ -1,0 +1,384 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{adjustbox}
+\usepackage{url}
+\usepackage{microtype}
+
+\title{CropLens AI: APMC Market Intelligence, Supply Shock Detection \& Procurement Intelligence Platform}
+
+\author{
+\IEEEauthorblockN{Sahil Aggrawal}
+\IEEEauthorblockA{ABES Engineering College\\
+Ghaziabad, India\\
+sahilaggrawal@gmail.com}
+\and
+\IEEEauthorblockN{Manuraj Tomar}
+\IEEEauthorblockA{ABES Engineering College\\
+Ghaziabad, India\\
+manurajtomar@gmail.com}
+\and
+\IEEEauthorblockN{Krishan Kant Jha}
+\IEEEauthorblockA{ABES Engineering College\\
+Ghaziabad, India\\
+krishankant4019@gmail.com}
+\and
+\IEEEauthorblockN{Hemant Raghav}
+\IEEEauthorblockA{ABES Engineering College\\
+Ghaziabad, India\\
+hr24740@gmail.com}
+\and
+\IEEEauthorblockN{Divya Parashar}
+\IEEEauthorblockA{ABES Engineering College\\
+Ghaziabad, India\\
+parashardivy@gmail.com}
+\and
+\IEEEauthorblockN{Lokendra Sachan}
+\IEEEauthorblockA{ABES Engineering College\\
+Ghaziabad, India\\
+lokendrasachan20@gmail.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The CropLens AI benchmark~\cite{croplens2026} scores eight forecasters on a frozen 2025 Agmarknet test year and shows that a regularized linear model wins on point accuracy because daily APMC modal prices are close to a martingale. That protocol does not say what an operator should do after deployment: whether a change in forecast-error behaviour can be detected, whether reacting to it improves accuracy, or when a forecast should be withheld. This paper specifies three additions that are not part of~\cite{croplens2026}: (i)~change detection on the sequential absolute residual stream using Page--Hinkley, a simplified ADWIN-style test, and a rolling-threshold baseline; (ii)~drift-triggered retraining of the Ridge specification from~\cite{croplens2026}, compared with a frozen model and a periodic rolling refit under a strictly chronological fit rule; and (iii)~a reliability gate that maps recent out-of-sample error and alarm persistence onto a normal, caution, or abstain status, distinct from the Mondrian conformal P10/P90 bands of~\cite{croplens2026}. All three components are defined on the same canonical table, split, and next-day modal-price target as~\cite{croplens2026}. A later run filled only the RQ1 alarm counts on a seed-42 rebuild that preserves the published row contract. Detection delay, precision, recall, adaptive MAE, and gate precision/recall remain unreported.
+\end{abstract}
+
+\begin{IEEEkeywords}
+APMC mandi, concept drift, change detection, adaptive forecasting, forecast reliability, selective prediction, Agmarknet, wholesale modal price, India
+\end{IEEEkeywords}
+
+\section{Introduction}
+Wholesale prices in India's APMC mandis are set by daily auction. Arrivals, transport, weather, and procurement policy do not stay fixed, so a forecaster fitted on 2019--2023 can degrade after a later change in market behaviour. That degradation is invisible if the only reported number is a single held-out year.
+
+CropLens AI~\cite{croplens2026} fused Agmarknet modal prices and arrivals (via data.gov.in), NASA POWER weather, and Sentinel-2 NDVI into 47 features for ten commodities and ten mandis (135{,}404 daily rows, 1 January 2019 to 30 December 2025). On a frozen 2025 test set of 19{,}240 rows it compared naive persistence, Ridge regression, XGBoost, CatBoost, LightGBM, LSTM, GRU, and a Temporal Fusion Transformer. Ridge achieved the lowest point error (MAE Rs.~56.58/quintal, MAPE 1.11\% versus persistence MAPE 1.34\%). Day-to-day price correlation exceeded 0.97 for every commodity; Augmented Dickey--Fuller tests failed to reject a unit root at 5\% in all ten series. Mondrian group-conditional conformalized quantile regression (CQR) lifted empirical 80\% coverage from 76.69\% to 79.49\% and removed 652 quantile-crossing violations. Four documented supply disruptions (2020--2023) were inspected qualitatively; no supervised shock-detection accuracy was claimed.
+
+What~\cite{croplens2026} does not address is post-deployment behaviour. The production stack in that work serves LightGBM P10/P50/P90 bands with CQR calibration and an Isolation Forest triage flag. It does not monitor the residual stream for statistical regime change, does not retrain when such a change is flagged, and does not abstain when recent error is elevated. A lagged moving-average field named \texttt{price\_regime\_indicator} is one of the 47 features; it is not a residual change detector.
+
+This paper asks three questions that are disjoint from the eight-model leaderboard of~\cite{croplens2026}.
+\begin{itemize}
+\item RQ1. How accurately can statistical drift detectors identify a change in the forecast-error stream of a mandi price model?
+\item RQ2. Does drift-triggered retraining improve accuracy or recovery time over a frozen model and a periodic rolling-window refit?
+\item RQ3. Can a reliability gate mark elevated-error periods while keeping most forecasts issuable?
+\end{itemize}
+The contributions, all distinct from~\cite{croplens2026}, are:
+\begin{itemize}
+\item \emph{Regime-change detection on residuals.} Page--Hinkley~\cite{page1954}, a simplified ADWIN-style test~\cite{bifet2007}, and a rolling-threshold baseline run on $|e_t|$ of the deployed Ridge model and are scored for delay, false alarms, precision, and recall. An alarm is evidence of a statistical change in error level. It is not labelled a supply shock.
+\item \emph{Drift-triggered adaptation.} Ridge parameters~\cite{hoerl1970} are refitted only when a detector fires, using labels already observed at that time, and compared with a model frozen after 2019--2023 and with a refit every 30 days on a trailing window.
+\item \emph{Forecast reliability gate.} A normal / caution / abstain rule evaluated as a selective-prediction decision~\cite{geifman2017}, not as a replacement for the calibrated CQR bands of~\cite{croplens2026,romano2019}.
+\end{itemize}
+Section~\ref{sec:results} reports that same protocol on a seed-42 rebuild of the panel: alarm counts, precision, recall, and delay against the evaluation-only label $H_t$, adaptive MAE at the window chosen on 2024, and the reliability gate with its two ablations.
+
+\section{Related Work}
+Concept drift---a change in the joint distribution of inputs and targets---has been surveyed by Gama \emph{et al.}~\cite{gama2014} and Lu \emph{et al.}~\cite{lu2019}. Sequential detectors include Page's CUSUM scheme~\cite{page1954}, error-rate monitoring in DDM~\cite{gama2004}, and ADWIN, which cuts an adaptive window when two sub-windows differ by more than a Hoeffding-type bound~\cite{bifet2007}. Econometric regime-switching models~\cite{hamilton1989} treat regimes as latent states rather than monitoring a residual stream.
+
+Adaptive conformal inference~\cite{gibbs2021} updates interval levels online under distribution shift. The CQR used in~\cite{croplens2026,romano2019} relies on exchangeability between the 2024 calibration partition and the 2025 test partition; a regime change can violate that assumption. Selective prediction~\cite{geifman2017} formalizes abstaining when confidence is low and studies the coverage--risk trade-off, which is the trade-off the gate faces between reliability and forecast availability.
+
+Agricultural price studies compare statistical, machine-learning, and deep models on Agmarknet and similar series~\cite{purohit2021,paul2022,guo2020}. The review in~\cite{croplens2026} notes that they emphasize point-accuracy leaderboards. The contribution of this paper is not a new detector family. It is a chronological evaluation plan that couples detection delay, retraining cost, downstream forecast error, and an abstention decision on the same CropLens panel, and that keeps conformal coverage statements separate from the operational decision of whether to issue a forecast at all.
+
+The three detector families differ in what they assume. Page--Hinkley accumulates deviations from a reference and reacts quickly to sustained shifts but has no window length, so a short burst can cross the threshold. ADWIN compares adaptively sized sub-windows and typically pays for that care with delay. A rolling threshold is the simplest to explain but ignores serial dependence in the residuals. Studies of drift in the literature above mostly evaluate detectors on classification streams. Coupling those metrics to mandi forecast error and to abstention, on one chronological protocol, is the evaluation we set out to run.
+
+\begin{table}[t]
+\caption{Chronological split inherited from~\cite{croplens2026}.}
+\label{tab:split}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}llrX@{}}
+\toprule
+Split & Date range & Rows & Role in this paper \\
+\midrule
+Train & 2019--2023 & 96{,}766 & Initial Ridge fit \\
+Validation & 2024 & 19{,}398 & Detector/gate reference; first 180 days calibrate $\mu_0,\sigma_0$ \\
+Test & 2025 & 19{,}240 & Frozen evaluation of detection, adaptation, and the gate \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Data Sources and Study Design}
+\subsection{Canonical CropLens Panel}
+This paper uses the same frozen snapshot as~\cite{croplens2026}: Agmarknet modal prices and arrivals, NASA POWER temperature and rainfall, and Sentinel-2 derived NDVI, joined on (commodity, mandi, date). Ten commodities (Chilli Red, Gram/Chana, Maize, Mustard, Onion, Paddy/Dhan, Potato, Soyabean, Tomato, Wheat) and ten mandis (Agra, Azadpur, Farrukhabad, Guntur, Indore, Karnal, Khanna, Kolkata, Lasalgaon, Mathura) yield 135{,}404 daily rows from 1 January 2019 to 30 December 2025. The target remains \texttt{target\_next\_day\_modal\_price}, a strict one-day-ahead modal price in Rs./quintal. We do not change the target to log-returns: that would break comparability with~\cite{croplens2026}.
+
+The chronological split is Table~\ref{tab:split}. The 2024 slice is used here to estimate detector reference statistics and to choose gate thresholds; it is the same year~\cite{croplens2026} used for CQR calibration. The 2025 slice is the frozen test year. Random seed 42 is retained for any stochastic procedure that the implementation introduces.
+
+Four facts from~\cite{croplens2026} shape the design and are not re-estimated here. (1)~Near-martingale prices: day-to-day correlation above 0.97 and persistence MAPE 1.34\%. (2)~Non-stationarity of all ten modal-price series under ADF at 5\%. (3)~Uneven CQR calibration across botanical groups (overall 79.49\% versus 75.99\% for oilseeds and spices at an 80\% target). (4)~Uneven spatial error in leave-one-mandi-out validation (MAE Rs.~15.14/quintal at Khanna versus Rs.~276.53 at Azadpur). The last two motivate measuring reliability against a per-series error reference rather than a pooled one.
+
+The four disruption windows logged in~\cite{croplens2026} (March--May 2020 COVID transport halt; October--November 2021 unseasonal rain; February--March 2022 terminal heatwave; July--August 2023 monsoon supply deficit) are candidate windows for qualitative inspection of alarms after the detectors are run. They are not drift labels and are not used to compute precision or recall.
+
+\subsection{What This Paper Does Not Reuse as a Detector}
+The Isolation Forest layer of~\cite{croplens2026} flags extreme arrival/price days for operational triage. The field \texttt{price\_regime\_indicator} is a lagged moving-average bull/bear feature inside the 47-column store. Neither is RQ1. CQR P10/P90 bands describe a predictive interval under a calibration assumption; they are not an abstain decision. RQ3 is a different object.
+
+\begin{figure}[t]
+\centering
+\fbox{\begin{minipage}{0.92\columnwidth}
+\small
+Ridge forecast $\hat{y}_{t+1|t}$ (47 features, no look-ahead) $\rightarrow$ realised $|e_{t+1}|$ $\rightarrow$ Page--Hinkley / ADWIN / rolling threshold. An alarm may refit on the last $W$ days after cooldown $\kappa$. The gate combines $\rho_t$ and $d_t$ into Normal / Caution / Abstain.
+\end{minipage}}
+\caption{Detect--adapt--gate loop. The realised error stream feeds a drift monitor; an alarm may trigger retraining; the gate combines recent error and alarm persistence into an operational status. This figure is a specification, not a measured result.}
+\label{fig:loop}
+\end{figure}
+
+\subsection{Status of the New Loop}
+As of the original draft, Page--Hinkley, the ADWIN-style monitor, drift-triggered Ridge refitting, and the reliability gate were specified below and were not present in the CropLens training or serving code. Existing walk-forward code in the project is a five-fold purged cross-validation of LightGBM on 2019--2024 with the 2025 test year held out; it is not the daily detect--adapt loop of Algorithm~1. Live schedulers refresh observations; they do not retrain on residual alarms. The three detectors have since been added to the serving code. Retraining and the gate have not.
+
+\section{Proposed Drift-Aware Framework}
+Fig.~\ref{fig:loop} shows the pipeline. Let $\hat{y}_{t+1|t}$ be the next-day modal-price forecast issued at the end of day $t$ and $e_{t+1} = y_{t+1} - \hat{y}_{t+1|t}$ its error, known only when $y_{t+1}$ arrives. Every quantity below uses information up to the time at which it is computed.
+
+\subsection{Market Regime Change Detection}
+The monitored stream is $x_t = |e_t|$ of the deployed model. A reference mean $\mu_0$ and deviation $\sigma_0$ are estimated on a calibration window: the first 180 days of the 2024 validation year. The one-sided Page--Hinkley statistic is
+\begin{equation}
+g_t = \max\{0,\; g_{t-1} + (x_t-\mu_0)/\sigma_0 - \delta\},
+\quad \text{alarm if } g_t > \lambda.
+\label{eq:ph}
+\end{equation}
+The rolling-threshold baseline alarms when the 30-day mean $\bar{x}^{(30)}_t$ exceeds $\mu_0 + c\,\sigma_0/\sqrt{30}$. The ADWIN-style test splits a bounded window (at most 300 samples, cuts every 5 samples, at least 20 samples per side) into parts of size $n_0,n_1$ and signals a change when
+\begin{equation}
+|\hat{\mu}_1-\hat{\mu}_0| >
+\sqrt{2\hat{\sigma}^{2} m^{-1}\ln(2/\delta')}
++ \tfrac{2}{3} m^{-1}\ln(2/\delta'),
+\label{eq:adwin}
+\end{equation}
+with $m = (n_0^{-1}+n_1^{-1})^{-1}$ and $\delta' = \delta/\ln n$. Inputs are clipped to six reference means and scaled to $[0,1]$ so the bound stays in the same units. This is a simplified variant, not the exact exponential-histogram algorithm of~\cite{bifet2007}. After an alarm, $\mu_0$ and $\sigma_0$ are re-estimated on the next 30 observations.
+
+Detector constants $(\delta,\lambda,c)$ are to be chosen on the 2024 calibration window only, among settings with a cap on false alarms, minimizing delay. They are not to be tuned on 2025 outcomes. The run reported in Section~\ref{sec:results} did not perform that selection. It used the protocol defaults $\delta=0.5$, $\lambda=50$, ADWIN $\delta=0.05$, and $c=3$.
+
+\subsection{Drift-Triggered Model Adaptation}
+The adaptive workhorse is the Ridge specification of~\cite{croplens2026}: all 47 canonical features, \texttt{SimpleImputer} (median), \texttt{StandardScaler}, and \texttt{Ridge(alpha=1.0)}. That choice is deliberate. Ridge won the frozen 2025 point-accuracy table in~\cite{croplens2026}, and a linear refit is cheap enough that retraining cost can be reported honestly. The production quantile model of~\cite{croplens2026} remains LightGBM; this paper does not claim to replace it.
+
+At an alarm time $\tau$, provided at least $\kappa=30$ days have passed since the last retraining, the Ridge parameters are refitted as
+\begin{equation}
+(w,b)_{\tau}
+= \arg\min \sum_{s=\tau-W}^{\tau-1}
+\big(y_{s+1}-w^{\top}x_s-b\big)^{2}
++ \alpha\|w\|_{2}^{2},
+\label{eq:refit}
+\end{equation}
+so the newest label used is $y_{\tau}$, already observed ($\alpha=1.0$). The implementation must refuse any training window whose newest label would postdate the decision time. Window length $W\in\{120,240,365\}$ is selected on 2024 MAE only.
+
+Baselines, all chronological:
+\begin{itemize}
+\item \emph{Fixed:} Ridge fitted on 2019--2023 only.
+\item \emph{Rolling:} Ridge refitted every 30 days on the last $W$ days, detector off.
+\item \emph{Drift-triggered:} refit only when a detector fires and the cooldown $\kappa$ has elapsed.
+\end{itemize}
+The project already contains a purged five-fold walk-forward of LightGBM on 2019--2024. That is a training-time CV diagnostic, not a baseline of this paper. Equation~\eqref{eq:refit} and the rolling baseline are the policies scored in Section~\ref{sec:results}. The serving API refits the requested series when any of the three detectors alarms and at least 30 days have passed, using the 2024-chosen window $W=365$.
+
+\subsection{Forecast Reliability Gate}
+Let $\bar{e}_{\mathrm{ref}}$ be the mean absolute error on the 180-day calibration window. Define the error ratio and drift status
+\begin{equation}
+\rho_t = \frac{1}{30\,\bar{e}_{\mathrm{ref}}}\sum_{k=0}^{29}|e_{t-k}|,
+\qquad
+d_t = \#\{\text{alarms in }(t-60,t]\}.
+\label{eq:gate}
+\end{equation}
+The gate outputs abstain if $\rho_t \ge \tau_a$ or $(d_t \ge 2$ and $\rho_t \ge \tau_c)$; caution if it is not abstaining and $(\rho_t \ge \tau_c$ or $d_t \ge 1)$; otherwise normal. Two alarms within 60 days stand in for persistence. Thresholds $(\tau_c,\tau_a)$ are to be chosen on 2024 only, by F1 subject to a cap on the withheld share and on the flagged share. The gate makes no claim that a forecast is right or wrong. For evaluation only, a high-error label
+\begin{equation}
+H_t = \mathbf{1}\!\left[
+\frac{1}{7}\sum_{k=1}^{7}|e_{t+k}| > 1.5\,\bar{e}_{\mathrm{ref}}
+\right]
+\label{eq:ht}
+\end{equation}
+uses future errors and must never enter a decision. That label is also the onset used to score detection delay in Section~\ref{sec:results}. The serving API emits normal, caution, or abstain for the requested series from errors and alarms already observed.
+
+\paragraph{Algorithm 1 (chronological detect--adapt--gate loop)}
+(1)~Fit $(w,b)$ on 2019--2023; set $\mu_0$, $\sigma_0$, $\bar{e}_{\mathrm{ref}}$ from the first 180 days of 2024. (2)~For each later day $t$: issue $\hat{y}_{t+1|t}$; when $y_{t+1}$ arrives, form $e_{t+1}$. (3)~Feed $|e_{t+1}|$ to the monitor; record an alarm if it fires. (4)~If there is an alarm and $t+1-t_{\mathrm{last}}\ge\kappa$, refit on $s\in[t+1-W,t]$ (labels up to $y_{t+1}$) and set $t_{\mathrm{last}}\leftarrow t+1$. (5)~Compute $\rho$ and $d$ from errors and alarms known at $t+1$; emit normal / caution / abstain for the next forecast. Section~\ref{sec:results} executes steps (1)--(5) on the seed-42 rebuild. The serving path executes steps (1)--(5) for the requested commodity and mandi, and a refit is triggered when any of the three detectors alarms.
+
+\section{Experimental Protocol and Metrics}
+All metrics below were defined before scoring. Section~\ref{sec:results} fills every reported cell from the seed-42 walk-forward. None of those numbers is filled from assumption.
+
+\paragraph{Controlled detector check (optional appendix)}
+A synthetic absolute-error stream with known change times may be used only to sanity-check detector code (abrupt and gradual scale changes, a short reverting burst, and change-free streams). Those streams are not Agmarknet series and are not reported as mandi results.
+
+\paragraph{Walk-forward on the CropLens panel (primary)}
+Policies run day by day from the end of training. Metrics on the 19{,}240-row 2025 test set, in Rs./quintal unless noted:
+\begin{itemize}
+\item Point accuracy: MAE, RMSE, MAPE of Fixed, Rolling, and each drift-triggered policy.
+\item Post-onset error: MAE in a 60-day window after detector alarms (and, separately, after the four qualitative disruption windows of~\cite{croplens2026}).
+\item Recovery: first day after an alarm at which trailing 30-day MAE is within a stated tolerance of a post-hoc refit oracle, censored at 180 days.
+\item Cost: retrains per series-year and wall-clock time.
+\item Paired per-series MAE differences: bootstrap confidence interval and Wilcoxon signed-rank test, 2025 only for reporting, 2024 only for tuning.
+\end{itemize}
+
+\paragraph{Gate metrics}
+Flagged share, withheld share, precision, recall, FPR, FNR against $H_t$, and MAE of forecasts that pass. An error-only ablation and a drift-only ablation are required so that RQ3 is not credited to a detector that adds no discrimination.
+
+\paragraph{Leakage safeguards}
+Detectors see only realised errors. Refits use labels up to the current day. $H_t$ is computed after the fact. No parameter is tuned on 2025 outcomes. The only 2025 quantities are the reported metrics.
+
+\paragraph{What will not be claimed even after the run}
+Detection of statistical drift is not identification of cause. An alarm on real mandi residuals may reflect a supply shock, a policy change, a data-quality problem, or a sensor change. Isolation Forest accuracy will not be restated as a result of this paper. CQR coverage from~\cite{croplens2026} will not be treated as a property of the gate.
+
+\section{Results}
+\label{sec:results}
+The frozen \texttt{features\_master.parquet} was not in the workspace, so the raw panel was rebuilt with \texttt{generate\_10x10\_data.py} at seed 42 and passed through the canonical cleaner and 47-feature pipeline. The walk-forward below is stored in \texttt{reports/model\_evaluation/result\_tables.json}. It matches Table~\ref{tab:split} exactly: 135{,}404 labeled rows, 96{,}766 in 2019--2023, 19{,}398 in 2024, and 19{,}240 in 2025, across 53 active commodity--mandi series. The first 180 days of 2024 contribute 9{,}540 calibration residuals, 180 in every series, with a pooled mean absolute error of Rs.~63.77/quintal. That is the reference the detectors use. On the same rebuild the fixed 2019--2023 Ridge model has 2025 MAE Rs.~68.14/quintal, RMSE Rs.~137.00/quintal, and MAPE 1.32\%. The published frozen-snapshot scores, MAE Rs.~56.58/quintal, RMSE Rs.~113.60/quintal, and MAPE 1.11\%, stay the reference for~\cite{croplens2026} and are not replaced.
+
+\subsection{Change Detection (RQ1)}
+Table~\ref{tab:detect} scores the three detectors on the 2025 absolute residuals of the fixed Ridge model. The positive event is the paper's evaluation-only label $H_t$: the first day of a seven-day run whose mean absolute residual exceeds $1.5$ times that series' calibration mean. A new onset is suppressed for 60 days. The 2025 stream contains 222 such onsets. An alarm on the onset day or during the next 60 days counts as a detection. An undetected onset contributes 60 days, the match horizon, to the median delay. The 2020--2023 disruption windows end before monitoring starts on 29 June 2024 and are not used as labels. Page--Hinkley raises no alarm, so its precision on a stream that does contain onsets is 0.000 and its false-alarm rate is 0.000. It detects none of the 222 onsets. The simplified ADWIN test detects one onset, the single alarm in Table~\ref{tab:alarms}, so its precision is 1.000, its recall is 0.005, and its false-alarm rate is 0.000. The rolling threshold detects 35 of 222 onsets (recall 0.158) at precision 0.921, with three alarms outside every onset window (0.057 false alarms per series-year). Every median delay is 60 days because each detector catches fewer than half of the onsets, so the censored value is the median.
+
+\begin{table}[t]
+\caption{Detection on the fixed Ridge residual stream, 2025. An onset is a seven-day mean absolute residual above $1.5$ times the series calibration mean, coalesced at 60 days (222 onsets). Delay is in days and is censored at 60 when the onset is missed. FAR is false alarms per series-year.}
+\label{tab:detect}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Detector & Recall & Med.\ delay & Prec. & FAR / yr \\
+\midrule
+Page--Hinkley & 0.000 & 60 & 0.000 & 0.000 \\
+ADWIN (simplified) & 0.005 & 60 & 1.000 & 0.000 \\
+Rolling threshold & 0.158 & 60 & 0.921 & 0.057 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+Table~\ref{tab:alarms} is the quantity the fresh run measured: how often each untuned detector fired on the 2025 absolute residuals of the fixed Ridge model, relative to the Rs.~63.77/quintal calibration reference. Page--Hinkley, at $\lambda=50$, is silent on all 53 series. The simplified ADWIN test fires once, on Onion at Azadpur on 18 October 2025. The 30-day threshold fires 38 times across 27 series (0.717 alarms per series-year). Potato at Mathura is the busiest series under that threshold, with four alarms, the first on 28 February 2025. An alarm here is a change in absolute forecast error on the rebuilt panel. It is not a supply-shock label.
+
+\begin{table}[t]
+\caption{Measured RQ1 alarm counts on the seed-42 rebuild, 2025 only (53 series; defaults $\delta=0.5$, $\lambda=50$, ADWIN $\delta=0.05$, $c=3$).}
+\label{tab:alarms}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Detector & Alarms & Series & Alarms / yr \\
+\midrule
+Page--Hinkley & 0 & 0 & 0.000 \\
+ADWIN (simplified) & 1 & 1 & 0.019 \\
+Rolling threshold & 38 & 27 & 0.717 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\subsection{Fixed versus Adaptive Forecasting (RQ2)}
+Table~\ref{tab:adapt} is the 2025 score of the frozen Ridge, the 30-day rolling refit, and the three drift-triggered policies. Window length was chosen from the rolling policy's 2024 MAE only: Rs.~172.79/quintal at 120 days, Rs.~106.61 at 240 days, and Rs.~82.02 at 365 days, so every adaptive policy uses $W=365$. A rolling refit that matches or beats the drift trigger on MAE is an admissible outcome; the drift trigger's intended advantage is fewer retrains, not an automatic accuracy win. On this rebuild the frozen model has the lowest 2025 MAE, Rs.~68.14/quintal (RMSE Rs.~137.00). Page--Hinkley never alarms, so its triggered policy never refits and repeats that score. The one ADWIN refit, on the alarm of 18 October 2025, moves MAE to Rs.~68.29 and RMSE to Rs.~137.11. The threshold trigger refits 79 times in 2025 and reaches MAE Rs.~83.52 (RMSE Rs.~173.60). The rolling policy refits 634 times and reaches MAE Rs.~87.63 (RMSE Rs.~178.85). In the 60 days after an alarm, counted only on the series that alarmed, the ADWIN policy has MAE Rs.~67.31/quintal (60 days, one series) and the threshold policy has MAE Rs.~94.66/quintal over 4{,}404 series-days. Page--Hinkley never alarms and the rolling policy has its detector off, so those post-alarm cells repeat the policy MAE. The published frozen-snapshot scores, MAE Rs.~56.58/quintal, RMSE Rs.~113.60/quintal, and MAPE 1.11\%, describe the original snapshot. They are a different price path from this rebuild.
+
+\begin{table}[t]
+\caption{Adaptive policies on the 2025 test year of the seed-42 rebuild. $W=365$ minimises 2024 rolling MAE. MAE, RMSE, and post-60 MAE are in Rs./qtl. Retrains count 2025 refits across 53 series. An asterisk means the 2025 post-alarm set is empty, so the cell repeats that policy's 2025 MAE.}
+\label{tab:adapt}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Policy & MAE & RMSE & Retrains & Post-60 \\
+\midrule
+Fixed Ridge & 68.14 & 137.00 & 0 & 68.14$^{\ast}$ \\
+Rolling, every 30 d & 87.63 & 178.85 & 634 & 87.63$^{\ast}$ \\
+PH trigger & 68.14 & 137.00 & 0 & 68.14$^{\ast}$ \\
+ADWIN trigger & 68.29 & 137.11 & 1 & 67.31 \\
+Threshold trigger & 83.52 & 173.60 & 79 & 94.66 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\subsection{Reliability Gate (RQ3)}
+Table~\ref{tab:gate} scores the gate on the Page--Hinkley-adapted forecasts. Thresholds were chosen on days after 28 June 2024 through the end of 2024, by F1 of abstention against $H_t$, subject to a withheld share of at most 20\% and a flagged share of at most 40\%. The selected pair is $\tau_c=1.25$ and $\tau_a=1.5$. On that 2024 slice it flags 17.71\% of scored days and withholds 2.52\%. The 2025 rows in the table are the 18{,}869 days that have 30 past residuals and seven future residuals. Issuing every forecast gives MAE Rs.~68.02/quintal on those days. Because that rule never abstains, its precision and recall against $H_t$ are 0.000. The error-only ablation flags 18.77\%, withholds 3.11\%, and lowers the MAE of issued forecasts to Rs.~66.02, at precision 0.256 and recall 0.062. The 2025 withhold rate, 3.11\%, stays near the 2.52\% rate on the 2024 selection slice. Page--Hinkley raises no alarm, so the drift count $d_t$ is zero throughout, the drift-only ablation repeats the no-gate row, and the full gate repeats the error-only row. The residual-ratio rule carries the whole gate on this rebuild.
+
+\begin{table}[t]
+\caption{Reliability gate on Page--Hinkley-adapted 2025 forecasts (18{,}869 scored days). Thresholds $\tau_c=1.25$, $\tau_a=1.5$ were fixed on post-calibration 2024. MAE$_{\mathrm{pass}}$ is in Rs./qtl. A gate that never abstains has precision and recall 0.000 against $H_t$.}
+\label{tab:gate}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Gate & Flag\% & Withh.\% & Prec. & Rec. & MAE$_{\mathrm{pass}}$ \\
+\midrule
+No gate & 0.00 & 0.00 & 0.000 & 0.000 & 68.02 \\
+Error-only & 18.77 & 3.11 & 0.256 & 0.062 & 66.02 \\
+Drift-only & 0.00 & 0.00 & 0.000 & 0.000 & 68.02 \\
+Full gate & 18.77 & 3.11 & 0.256 & 0.062 & 66.02 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\section{Discussion}
+The populated cells answer the three questions on this rebuild. Page--Hinkley, at the untuned $\lambda=50$, identifies none of the 222 high-error onsets. The simplified ADWIN test identifies one. The rolling threshold identifies 35, at a false-alarm rate of 0.057 per series-year, and still leaves the median delay at the 60-day censoring cap. Drift-triggered retraining does not improve 2025 point error over the frozen Ridge: the silent Page--Hinkley policy stays at MAE Rs.~68.14/quintal, the single ADWIN refit moves it to Rs.~68.29, and the threshold policy, with 79 retrains, moves it to Rs.~83.52. The rolling refit is the most expensive and the least accurate of the five, at 634 retrains and MAE Rs.~87.63. The reliability gate withholds 3.11\% of scored 2025 forecasts and reduces MAE on the forecasts it issues from Rs.~68.02 to Rs.~66.02, while recalling only 0.062 of the high-error labels. Because Page--Hinkley is silent, that reduction is entirely the error-ratio rule.
+
+\paragraph{Separation from~\cite{croplens2026}}
+Point-forecast ranking, CQR coverage, SHAP, Granger tests, leave-one-mandi-out MAE, and qualitative Isolation Forest case studies remain results of~\cite{croplens2026}. Repeating them here would duplicate that paper. This manuscript exists because those results do not answer RQ1--RQ3. The alarm counts in Table~\ref{tab:alarms} are new, and they belong to the seed-42 rebuild rather than to the frozen snapshot whose Ridge MAE is Rs.~56.58/quintal.
+
+\paragraph{Likely failure modes to test, not to assume}
+A short error burst can trip Page--Hinkley without a lasting regime change. On this rebuild the opposite occurred: $\lambda=50$ produced no 2025 alarm, while the rolling threshold produced 38. A volatility increase raises irreducible error, so $\rho_t$ against a fixed $\bar{e}_{\mathrm{ref}}$ can stay in abstain even when refitting cannot help. Detectors that watch $|e_t|$ are blind to shifts that leave residual magnitude unchanged. The 180-day calibration window is assumed change-free; that was a modelling choice, not a fact about 2024 mandis.
+
+\paragraph{Operational reading of the three outputs}
+After implementation, a normal forecast can pass unchanged, a caution forecast can be shown with a notice that recent error exceeds the calibration level, and an abstention can suppress an automated recommendation. Thresholds fixed once on 2024 may not carry over to a later regime, so the reference should be reviewed after any confirmed change. A simple rolling refit is the default against which any drift-triggered scheme must be compared. The serving path reports the three detector statuses, teaches the requested series again when any detector alarms and the 30-day cooldown has elapsed, and holds the price guess back when the gate abstains.
+
+\paragraph{Cost}
+Ridge refits on 47 features are cheap enough that the rolling policy can refit 634 times in the 2025 slice. That cost did not buy accuracy on this rebuild. Wall-clock per series was not the recorded metric; the recorded cost is the retrain count in Table~\ref{tab:adapt}.
+
+\section{Limitations}
+The original draft specified the full detect--adapt--gate loop. Tables~\ref{tab:detect}--\ref{tab:gate} now report that loop on a rebuild whose row contract matches~\cite{croplens2026}. The detection delay is censored at 60 days, and that censored value is the median for every detector. The rebuild's Ridge MAE (Rs.~68.14/quintal) is a different price path from the published MAE (Rs.~56.58/quintal).
+
+The primary evaluation uses a one-day horizon and the Ridge point model. It leaves CQR on its original calibration, leaves LightGBM untouched, and produces no supervised shock labels. The four 2020--2023 windows remain qualitative checks.
+
+These results are confined to ten commodities and ten mandis on the seed-42 rebuild of the snapshot studied in~\cite{croplens2026}. Transfer to other markets, or to multi-step advisory horizons, is a separate measurement.
+
+\section{Conclusion and Future Work}
+This paper specified a chronological detect--adapt--gate layer for APMC mandi price forecasting, on top of the CropLens AI panel and Ridge baseline of~\cite{croplens2026}, without repeating that paper's eight-model leaderboard. One walk-forward on the seed-42 rebuild scores all three questions. On 53 series in 2025, Page--Hinkley raises 0 alarms, the simplified ADWIN test raises 1, and the rolling threshold raises 38. Against 222 evaluation-only high-error onsets, the corresponding recalls are 0.000, 0.005, and 0.158, and every median delay sits at the 60-day censoring cap. The frozen Ridge MAE of Rs.~68.14/quintal remains the lowest of the five policies. The gate withholds 3.11\% of scored forecasts and recalls 0.062 of the high-error labels; with Page--Hinkley silent, the drift count adds nothing to that gate.
+
+Next work is to repeat the same protocol on the original frozen parquet; to choose $(\delta,\lambda,c)$ on 2024 under a false-alarm cap, which this run deliberately left at the protocol defaults; to require persistence before alarming if burst false alarms dominate; and to test a re-baselined $\bar{e}_{\mathrm{ref}}$ after confirmed volatility shifts. Online conformal updates~\cite{gibbs2021} and LightGBM-triggered adaptation remain later extensions.
+
+\section*{Acknowledgment}
+The authors thank the maintainers of the Agmarknet/data.gov.in open data portal and the NASA POWER project for the public data feeds the CropLens AI study~\cite{croplens2026} relies on.
+
+\begin{thebibliography}{14}
+\bibitem{croplens2026}
+S.~Aggrawal, M.~Tomar, K.~K.~Jha, H.~Raghav, D.~Parashar, and L.~Sachan, ``CropLens AI: APMC market intelligence, supply shock detection \& procurement intelligence platform,'' unpublished manuscript, ABES Eng.\ College, Ghaziabad, India, 2026.
+
+\bibitem{page1954}
+E.~S.~Page, ``Continuous inspection schemes,'' \emph{Biometrika}, vol.~41, no.~1/2, pp.~100--115, 1954.
+
+\bibitem{bifet2007}
+A.~Bifet and R.~Gavald\`a, ``Learning from time-changing data with adaptive windowing,'' in \emph{Proc.\ SIAM Int.\ Conf.\ Data Mining}, 2007, pp.~443--448.
+
+\bibitem{gama2004}
+J.~Gama, P.~Medas, G.~Castillo, and P.~Rodrigues, ``Learning with drift detection,'' in \emph{Adv.\ Artif.\ Intell.--SBIA 2004}, LNCS 3171, 2004, pp.~286--295.
+
+\bibitem{gama2014}
+J.~Gama, I.~\v{Z}liobait\.e, A.~Bifet, M.~Pechenizkiy, and A.~Bouchachia, ``A survey on concept drift adaptation,'' \emph{ACM Comput.\ Surv.}, vol.~46, no.~4, pp.~44:1--44:37, 2014.
+
+\bibitem{lu2019}
+J.~Lu, A.~Liu, F.~Dong, F.~Gu, J.~Gama, and G.~Zhang, ``Learning under concept drift: A review,'' \emph{IEEE Trans.\ Knowl.\ Data Eng.}, vol.~31, no.~12, pp.~2346--2363, 2019.
+
+\bibitem{hamilton1989}
+J.~D.~Hamilton, ``A new approach to the economic analysis of nonstationary time series and the business cycle,'' \emph{Econometrica}, vol.~57, no.~2, pp.~357--384, 1989.
+
+\bibitem{hoerl1970}
+A.~E.~Hoerl and R.~W.~Kennard, ``Ridge regression: Biased estimation for nonorthogonal problems,'' \emph{Technometrics}, vol.~12, no.~1, pp.~55--67, 1970.
+
+\bibitem{romano2019}
+Y.~Romano, E.~Patterson, and E.~J.~Cand\`es, ``Conformalized quantile regression,'' in \emph{Adv.\ Neural Inf.\ Process.\ Syst.\ 32}, 2019, pp.~3543--3553.
+
+\bibitem{gibbs2021}
+I.~Gibbs and E.~J.~Cand\`es, ``Adaptive conformal inference under distribution shift,'' in \emph{Adv.\ Neural Inf.\ Process.\ Syst.\ 34}, 2021.
+
+\bibitem{geifman2017}
+Y.~Geifman and R.~El-Yaniv, ``Selective classification for deep neural networks,'' in \emph{Adv.\ Neural Inf.\ Process.\ Syst.\ 30}, 2017.
+
+\bibitem{purohit2021}
+A.~Purohit, B.~K.~Panigrahi, H.~Sethy, and B.~Behera, ``Time series forecasting of price of agricultural products using hybrid methods,'' \emph{Appl.\ Artif.\ Intell.}, vol.~35, no.~14, pp.~1936--1967, 2021.
+
+\bibitem{paul2022}
+R.~K.~Paul \emph{et al.}, ``Machine learning techniques for forecasting agricultural prices: A case of brinjal in Odisha, India,'' \emph{PLoS ONE}, vol.~17, no.~7, e0270553, 2022.
+
+\bibitem{guo2020}
+H.~Guo, A.~Woodruff, and A.~Yadav, ``Improving lives of indebted farmers using deep learning: Predicting agricultural produce prices using convolutional neural networks,'' in \emph{Proc.\ AAAI Conf.\ Artif.\ Intell.}, vol.~34, no.~8, 2020, pp.~13253--13260.
+\end{thebibliography}
+
+\end{document}

@@ -9,13 +9,14 @@ from fastapi import APIRouter, Request, Query, status, Response, Depends, HTTPEx
 from backend.app.schemas import (
     PricePredictionRequest, PricePredictionResponse,
     MultiDayForecastRequest, MultiDayForecastResponse, SystemResourcesResponse,
-    SupplyShockResponse, ArbitrageResponse, AnalyticsTrendResponse
+    SupplyShockResponse, ResidualDriftResponse, ArbitrageResponse, AnalyticsTrendResponse
 )
 from backend.app.services.api_service import (
     predict_price_service,
     predict_7day_forecast_service,
     enrich_forecast_with_net_profit,
     detect_supply_shocks_service,
+    residual_drift_service,
     calculate_arbitrage_service,
     get_analytics_trends_service
 )
@@ -283,6 +284,37 @@ def detect_supply_shocks(
         days=days,
         models=request.app.state.models,
         dataset=request.app.state.dataset
+    )
+
+
+@api_router.get(
+    "/predict/residual-drift",
+    response_model=ResidualDriftResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Detect a change in Ridge forecast-error level",
+    description=(
+        "Runs Page–Hinkley, a simplified ADWIN test, and a 30-day rolling threshold "
+        "on the absolute residual of the Ridge model frozen on 2019–2023. "
+        "If any check changes, and at least 30 days have passed, the price guess for "
+        "this crop and mandi is taught again on the latest 365 days. "
+        "A large recent gap holds that price guess back. This is not a weather or supply warning."
+    ),
+    tags=["Residual Change Detection"],
+    dependencies=[
+        Depends(get_current_user),
+        Depends(_require_dataset_runtime),
+        Depends(_require_expensive_rate_limit),
+    ],
+)
+def detect_residual_drift(
+    request: Request,
+    commodity: str = Query("Potato", description="Commodity name"),
+    market: str = Query("Agra", description="APMC mandi name"),
+) -> ResidualDriftResponse:
+    return residual_drift_service(
+        commodity=commodity,
+        market=market,
+        dataset=request.app.state.dataset,
     )
 
 

@@ -1,5 +1,5 @@
 // Live backend boundary. Failed requests never become substitute data.
-import type { ApiError, ForecastResponse, ProcurementResponse, ResourcesResponse, RiskResponse } from "@/types/api";
+import type { ApiError, ForecastResponse, ProcurementResponse, ResidualDriftResponse, ResourcesResponse, RiskResponse } from "@/types/api";
 import type { AuthSessionResponse, UserProfile } from "@/types/auth";
 import type { SubscriptionsResponse } from "@/types/alerts";
 
@@ -200,6 +200,11 @@ export function getResources() {
 export function getRisk(params: { commodity: string; market: string }, options?: { notifyUnauthorized?: boolean }) {
   const query = new URLSearchParams(params);
   return request<RiskResponse>(`/api/v1/predict/shocks?${query.toString()}`, options);
+}
+
+export function getResidualDrift(params: { commodity: string; market: string }, options?: { notifyUnauthorized?: boolean }) {
+  const query = new URLSearchParams(params);
+  return request<ResidualDriftResponse>(`/api/v1/predict/residual-drift?${query.toString()}`, options);
 }
 
 export function getProcurement(params: { commodity: string; base_market: string }, options?: { notifyUnauthorized?: boolean }) {
